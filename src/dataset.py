@@ -102,6 +102,33 @@ def get_kfold_splits(train_img_paths, train_mask_paths,
     }
 
 
+def fixed_val_split(n_items, n_val, seed=42):
+    """Split training indices 0..n_items-1 into a fixed validation set and a pool.
+
+    Used by the learning curve: the validation set (for early stopping) must stay
+    the SAME for every training size, so only the amount of training data changes.
+    The test set is never touched here; this only splits the training list.
+
+    Returns (val_idx, pool_idx), both sorted lists of ints, disjoint, covering all items.
+    """
+    perm = np.random.default_rng(seed).permutation(n_items)
+    return sorted(perm[:n_val].tolist()), sorted(perm[n_val:].tolist())
+
+
+def nested_subset(pool_size, n, repeat):
+    """Positions (into the pool) of the first n items of repeat `repeat`'s shuffled order.
+
+    Each repeat shuffles the pool once, and every training size takes the first n of
+    that same order. So within a repeat the subsets are nested: the 10 images are
+    inside the 25, which are inside the 50, and so on. That makes the curve smoother,
+    because a bigger size only ADDS images and never swaps out the ones before it.
+    Different repeats use different orders, so the spread across repeats shows how
+    much the result depends on WHICH images you happened to get.
+    """
+    assert 0 < n <= pool_size, f"n={n} must be between 1 and pool size {pool_size}"
+    return np.random.default_rng(1000 + repeat).permutation(pool_size)[:n].tolist()
+
+
 def create_datasets(fold, test_split, seed=None):
     """
     Create train, val, and test datasets from a fold.

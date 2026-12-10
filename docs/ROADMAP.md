@@ -30,6 +30,7 @@ Each item has a copy-paste prompt for Claude Code. Update the status column as y
 | E6 | Loss functions on res_unet, ROSE-1 raw, 3 seeds | ~5 losses x 15 runs | E4 | todo |
 | E7 | U-Net preprocessing sensitivity (milder CLAHE settings) | ~3 configs x 15 runs | E4 | todo |
 | E8 | ARIAS: deployed model, projection export, age-regression check, features | later | labels from jlee123 | todo |
+| E9 | Learning curve: test score vs number of training images (OCTA-500 6 mm LV + ROSE-1) | 35 single-model trainings | seeds patch | ready to run |
 
 Order rationale: P0 makes every later step cheap. E1 to E3 reuse existing checkpoints or
 the CPU, so they turn feedback into results fastest. E4 sets the seed protocol that E6
@@ -140,6 +141,25 @@ Full nested CV with U-Net training is expensive. Cheaper and still answers the c
 retrain U-Net on 2 or 3 milder preprocessing settings (e.g. clip 1.0 tile 4; clip 2.0 tile 8)
 with the E4 seed protocol. If none beat raw, "preprocessing does not help the U-Net" holds
 regardless of which parameters were chosen. State this reasoning in the methods.
+
+## E9. Learning curve (more training data)
+
+Question: does the model keep improving with more training images, or has it levelled off?
+That tells us whether adding data (for example the 3 mm images, or more labeling) is
+worth it for the ARIAS model.
+
+- Script: `scripts/learning_curve.py` (35 SLURM tasks), figure:
+  `scripts/figures/learning_curve_fig.py`, scoring: `scripts/evaluate_experiment.py learning_curve`.
+- OCTA-500 6 mm GT_LargeVessel (primary): 240 train images split once into a fixed 40-image
+  validation set (early stopping) and a 200-image pool. Sizes 10, 25, 50, 100, 200; 3 repeats.
+- ROSE-1 raw (secondary, cheap): 30 train into 6 val + 24 pool. Sizes 3, 6, 12, 24; 5 repeats.
+- res_unet (same as the ARIAS model). Test sets unchanged. Nested subsets within a repeat,
+  same seed across sizes within a repeat, equal weight updates per epoch at every size.
+- Readout (decided before running): mean paired Dice gain from 100 to 200 images on 6 mm,
+  with its SD over repeats. Descriptive only: with 3 repeats, no significance claims.
+  Do not compare absolute Dice between the two panels.
+- Caveat: the 200-image point uses 200 of 240 training images (40 are validation), so it is
+  slightly below the full-data models in other experiments.
 
 ## E8. ARIAS (later)
 
