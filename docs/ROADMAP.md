@@ -25,11 +25,12 @@ Each item has a copy-paste prompt for Claude Code. Update the status column as y
 | E1 | Per-image paired stats + AP on existing ROSE-1 ablation checkpoints | ~30 GPU-min eval | P0 | todo |
 | E2 | Grid-search heatmaps, full parameter table, median-kernel sweep | CPU only | P0 | todo |
 | E3 | Nested CV for the classical baseline | CPU only, a few hours | P0 | todo |
-| E4 | Seeds: unet + res_unet x 3 seeds x 5 folds, ROSE-1 raw; add 3 missing flag combos | ~45 fold-trainings | P0 | todo |
+| E4 | Seeds: all 5 ablation variants x raw/prep x 3 seeds x 5 folds (`scripts/rose1_seeds.py`); 3 missing flag combos still todo | 30 tasks, 150 fold-trainings | P0 (seed, get_split done) | ready |
 | E5 | Cross-dataset + label-swap matrix | ~6 configs x 5 folds | P0 | todo |
 | E6 | Loss functions on res_unet, ROSE-1 raw, 3 seeds | ~5 losses x 15 runs | E4 | todo |
 | E7 | U-Net preprocessing sensitivity (milder CLAHE settings) | ~3 configs x 15 runs | E4 | todo |
 | E8 | ARIAS: deployed model, projection export, age-regression check, features | later | labels from jlee123 | todo |
+| E9 | Learning curve: test score vs number of training images (OCTA-500 6 mm LV + ROSE-1) | 35 single-model trainings | seeds patch | ready to run |
 
 Order rationale: P0 makes every later step cheap. E1 to E3 reuse existing checkpoints or
 the CPU, so they turn feedback into results fastest. E4 sets the seed protocol that E6
@@ -91,6 +92,13 @@ how often each parameter combination won. Final test score uses params tuned on 
 
 ## E4. Seeds and the full flag grid (F2, ablation gap)
 
+Status 2026-12: `scripts/rose1_seeds.py` + `slurm/rose1_seeds.sbatch` are ready. Grid is
+rose1_raw and rose1_prep x unet, attention_unet, res_unet, se_unet, att_res_unet x seeds
+0, 1, 2 (30 array tasks), matching the deck ("each model gets retrained with a few seeds").
+Evaluate with `sbatch slurm/evaluate_experiment.sbatch rose1_seeds`, which also writes
+`summary_across_seeds.csv` (SD over all runs vs SD over folds vs SD over seeds).
+The 3 missing flag combos are not in this grid yet.
+
 > Use new-experiment to make scripts/rose1_seeds.py: dataset rose1_raw; models unet, res_unet,
 > att_se_unet, res_se_unet, att_res_se_unet; seeds 0, 1, 2. Then a run card.
 
@@ -133,6 +141,25 @@ Full nested CV with U-Net training is expensive. Cheaper and still answers the c
 retrain U-Net on 2 or 3 milder preprocessing settings (e.g. clip 1.0 tile 4; clip 2.0 tile 8)
 with the E4 seed protocol. If none beat raw, "preprocessing does not help the U-Net" holds
 regardless of which parameters were chosen. State this reasoning in the methods.
+
+## E9. Learning curve (more training data)
+
+Question: does the model keep improving with more training images, or has it levelled off?
+That tells us whether adding data (for example the 3 mm images, or more labeling) is
+worth it for the ARIAS model.
+
+- Script: `scripts/learning_curve.py` (35 SLURM tasks), figure:
+  `scripts/figures/learning_curve_fig.py`, scoring: `scripts/evaluate_experiment.py learning_curve`.
+- OCTA-500 6 mm GT_LargeVessel (primary): 240 train images split once into a fixed 40-image
+  validation set (early stopping) and a 200-image pool. Sizes 10, 25, 50, 100, 200; 3 repeats.
+- ROSE-1 raw (secondary, cheap): 30 train into 6 val + 24 pool. Sizes 3, 6, 12, 24; 5 repeats.
+- res_unet (same as the ARIAS model). Test sets unchanged. Nested subsets within a repeat,
+  same seed across sizes within a repeat, equal weight updates per epoch at every size.
+- Readout (decided before running): mean paired Dice gain from 100 to 200 images on 6 mm,
+  with its SD over repeats. Descriptive only: with 3 repeats, no significance claims.
+  Do not compare absolute Dice between the two panels.
+- Caveat: the 200-image point uses 200 of 240 training images (40 are validation), so it is
+  slightly below the full-data models in other experiments.
 
 ## E8. ARIAS (later)
 

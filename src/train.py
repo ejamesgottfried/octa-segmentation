@@ -12,6 +12,24 @@ from dataset import get_kfold_splits, create_datasets
 from plotting import plot_training_curves
 from torch.utils.data import DataLoader
 import numpy as np
+import random
+
+
+def set_seed(seed):
+    """Seed every global RNG that touches training: python, numpy, torch
+    (CPU and GPU). Model weight init and dropout use these. Augmentations and
+    DataLoader shuffling get their own seeds inside run_kfold."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+
+
+def fold_seed(seed, fold_idx):
+    """Seed for one fold of one run: seed 0 -> 0, 1, 2, ...; seed 1 -> 100, 101, ...
+    Each fold gets its own seed so a fold can be reproduced alone, and the x100
+    keeps different runs from sharing a fold seed."""
+    return seed * 100 + fold_idx
 
 
 class DiceLoss(nn.Module):
@@ -169,11 +187,17 @@ def train_fold(model, train_loader, val_loader, loss_fn, optimizer, device,
 def run_kfold(train_imgs, train_masks, test_imgs, test_masks,
               model_name='unet', model_kwargs=None,
               n_splits=5, num_epochs=100, patience=10, batch_size=4,
-              lr=1e-4, device='cuda', output_dir='results'):
+              lr=1e-4, device='cuda', output_dir='results', seed=None):
     """
     Run k-fold cross-validation training.
     Trains a fresh model on each fold, saves best weights and curves,
     returns the list of best validation Dice scores.
+
+    seed: optional int. If given, each fold seeds model init, batch order and
+          augmentations with fold_seed(seed, fold), so the run is repeatable on
+          CPU (GPU convolutions are not bit-exact, so GPU reruns match closely,
+          not exactly). None (default) keeps the old unseeded behavior.
+          The folds themselves never change: they always use KFold(random_state=42).
     """
     import os
     os.makedirs(output_dir, exist_ok=True)
@@ -191,11 +215,18 @@ def run_kfold(train_imgs, train_masks, test_imgs, test_masks,
         print(f"FOLD {fold_idx + 1}/{n_splits}")
         print(f"{'='*50}")
 
-        # Create datasets for this fold
-        train_ds, val_ds, test_ds = create_datasets(fold, splits['test'])
+        # Seed this fold before anything random happens (model init below).
+        fs = None if seed is None else fold_seed(seed, fold_idx)
+        if fs is not None:
+            set_seed(fs)
 
-        # Wrap in DataLoaders
-        train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
+        # Create datasets for this fold
+        train_ds, val_ds, test_ds = create_datasets(fold, splits['test'], seed=fs)
+
+        # Wrap in DataLoaders. A seeded generator fixes the shuffle order.
+        gen = None if fs is None else torch.Generator().manual_seed(fs)
+        train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True,
+                                  generator=gen)
         val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False)
 
         # Fresh model & optimizer for each fold
@@ -227,6 +258,56 @@ def run_kfold(train_imgs, train_masks, test_imgs, test_masks,
     print(f"{'='*50}")
 
     return fold_scores
+
+
+def run_train_val(train_imgs, train_masks, val_imgs, val_masks,
+                  model_name='unet', model_kwargs=None,
+                  num_epochs=100, patience=10, batch_size=4, lr=1e-4,
+                  device='cuda', output_dir='results', seed=None,
+                  epoch_size=None):
+    """Train ONE model on a given train/val split (no k-fold), with early stopping.
+
+    Used by the learning-curve experiment, where the training subset changes but
+    the validation set must stay fixed. Saves best_model_fold1.pth (same name and
+    checkpoint format as run_kfold, so scripts/evaluate_experiment.py can score it)
+    and training_curve_fold1.png. Returns the best validation Dice.
+
+    seed: as in run_kfold; seeds init, batch order and augmentations.
+    epoch_size: if given, the training list is repeated until one "epoch" has at
+          least this many images. This keeps the number of weight updates per epoch
+          the same for a 10-image and a 200-image run, so early stopping and the
+          100-epoch cap mean the same thing at every training size. Repeated images
+          still get fresh random augmentations each time they are drawn.
+    """
+    import math
+    import os
+    os.makedirs(output_dir, exist_ok=True)
+    model_kwargs = model_kwargs or {'in_channels': 1, 'num_classes': 1}
+
+    if seed is not None:
+        set_seed(seed)
+
+    reps = 1 if epoch_size is None else max(1, math.ceil(epoch_size / len(train_imgs)))
+    fold = (list(train_imgs) * reps, list(train_masks) * reps,
+            list(val_imgs), list(val_masks))
+    # create_datasets wants a test split too; val stands in (it is not used here).
+    train_ds, val_ds, _ = create_datasets(fold, (list(val_imgs), list(val_masks)), seed=seed)
+
+    gen = None if seed is None else torch.Generator().manual_seed(seed)
+    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, generator=gen)
+    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False)
+
+    model = build_model(model_name, **model_kwargs).to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+    best_dice, history = train_fold(
+        model, train_loader, val_loader, CombinedLoss(), optimizer, device,
+        model_name=model_name, model_kwargs=model_kwargs,
+        num_epochs=num_epochs, patience=patience,
+        save_path=f"{output_dir}/best_model_fold1.pth")
+    plot_training_curves(history, save_path=f"{output_dir}/training_curve_fold1.png")
+    print(f"best val Dice: {best_dice:.4f} ({len(history['val_dice'])} epochs, "
+          f"{len(train_imgs)} unique train images x{reps})", flush=True)
+    return best_dice, len(history['val_dice'])
 
 
 def run_variant_sweep(variants, train_imgs, train_masks, test_imgs, test_masks,
