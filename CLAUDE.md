@@ -28,7 +28,8 @@ docs/ROADMAP.md for planned work. Read RESULTS.md before writing any claim.
   - `dataset.py` `OCTADataset`, k-fold helpers, dataset split loaders.
   - `evaluate.py` per-image metrics. `test_model.py` evaluates saved fold checkpoints.
   - `preprocess.py`, `classical_baseline.py`, `plotting.py`.
-- `src/paths.py` (planned) single place for dataset/results paths.
+  - `arias.py` ARIAS projection, 15 um/px resize/pad, fold-ensemble predict, vessel metrics in mm.
+- `src/paths.py` single place for dataset/results paths. `dataset.get_split(name)` uses it.
 - `scripts/` one experiment per file, runnable via `python scripts/X.py`.
 - `slurm/` sbatch files, one per script. Logs go to `logs/` (tracked empty folder, contents ignored).
 - `tests/` CPU smoke tests on synthetic data (`python -m pytest tests/ -q`).
@@ -101,7 +102,9 @@ Some raw ARIAS filenames contain surnames.
   `evaluate.py` are per image. Do not compare val Dice to test Dice directly.
 - `evaluate.auprc` uses trapezoidal `auc`, which can overestimate; prefer
   `sklearn.metrics.average_precision_score` for new reporting.
-- `run_kfold` does not seed model init yet (needed for multi-seed runs).
+- `run_kfold(seed=...)` seeds init, shuffling and augmentation per fold. Runs before
+  2026-12 (rose1_ablation, octa500_lv_ablation) were unseeded. Seeded runs repeat exactly
+  on CPU, closely (not bit-exactly) on GPU.
 - `test_model.evaluate_on_test` and `classical_baseline.evaluate_on_test` share a name.
 
 ## Skills in this repo

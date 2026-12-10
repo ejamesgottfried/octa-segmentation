@@ -107,3 +107,57 @@ def test_legacy_checkpoint_remap():
     current = model.state_dict()
     legacy = {k.replace(".conv.double_conv.", ".double_conv."): v for k, v in current.items()}
     model.load_state_dict(remap_legacy_state_dict(legacy))
+
+
+def _tiny_split(root, n_train=4, n_test=1, size=64):
+    """Random-line 'vessel' images on disk, enough for a 2-fold run_kfold."""
+    rng = np.random.default_rng(0)
+    out = {"train": ([], []), "test": ([], [])}
+    for split, n in (("train", n_train), ("test", n_test)):
+        for i in range(n):
+            mask = np.zeros((size, size), np.uint8)
+            cv2.line(mask, tuple(map(int, rng.integers(0, size, 2))),
+                     tuple(map(int, rng.integers(0, size, 2))), 255, 3)
+            img = np.clip(mask * 0.6 + rng.normal(60, 20, mask.shape), 0, 255).astype(np.uint8)
+            ip, mp = root / f"{split}_i{i}.png", root / f"{split}_m{i}.png"
+            cv2.imwrite(str(ip), img)
+            cv2.imwrite(str(mp), mask)
+            out[split][0].append(ip)
+            out[split][1].append(mp)
+    return (*out["train"], *out["test"])
+
+
+def _train_weights(tmp_path, data, seed, tag):
+    from train import run_kfold
+    out = tmp_path / tag
+    run_kfold(*data, model_name="unet", model_kwargs=TINY, n_splits=2, num_epochs=2,
+              patience=5, batch_size=2, lr=1e-3, device="cpu", output_dir=str(out), seed=seed)
+    return torch.load(out / "best_model_fold1.pth")["state_dict"]
+
+
+def test_run_kfold_seed_is_repeatable(tmp_path):
+    """Same seed -> identical trained weights (init, shuffling AND augmentation seeded).
+    Different seed -> different weights. This is what makes seed error bars meaningful."""
+    data = _tiny_split(tmp_path)
+    a = _train_weights(tmp_path, data, seed=0, tag="a")
+    b = _train_weights(tmp_path, data, seed=0, tag="b")
+    c = _train_weights(tmp_path, data, seed=1, tag="c")
+    assert all(torch.equal(a[k], b[k]) for k in a), "same seed must give the same weights"
+    assert not all(torch.equal(a[k], c[k]) for k in a), "different seeds must differ"
+
+
+def test_seeded_augmentation_repeats():
+    """albumentations 2.x ignores torch/numpy seeds, so OCTADataset passes its own seed."""
+    img = (np.random.default_rng(0).random((64, 64)) * 255).astype(np.uint8)
+    mask = (img > 128).astype(np.float32)
+    draws = []
+    for _ in range(2):
+        ds = OCTADataset([], [], augment=True, seed=7)
+        draws.append([ds.train_transform(image=img, mask=mask)["image"] for _ in range(5)])
+    assert all(torch.equal(x, y) for x, y in zip(*draws))
+
+
+def test_get_split_unknown_name():
+    from dataset import get_split
+    with pytest.raises(ValueError):
+        get_split("not_a_dataset")

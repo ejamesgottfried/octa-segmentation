@@ -12,6 +12,24 @@ from dataset import get_kfold_splits, create_datasets
 from plotting import plot_training_curves
 from torch.utils.data import DataLoader
 import numpy as np
+import random
+
+
+def set_seed(seed):
+    """Seed every global RNG that touches training: python, numpy, torch
+    (CPU and GPU). Model weight init and dropout use these. Augmentations and
+    DataLoader shuffling get their own seeds inside run_kfold."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+
+
+def fold_seed(seed, fold_idx):
+    """Seed for one fold of one run: seed 0 -> 0, 1, 2, ...; seed 1 -> 100, 101, ...
+    Each fold gets its own seed so a fold can be reproduced alone, and the x100
+    keeps different runs from sharing a fold seed."""
+    return seed * 100 + fold_idx
 
 
 class DiceLoss(nn.Module):
@@ -169,11 +187,17 @@ def train_fold(model, train_loader, val_loader, loss_fn, optimizer, device,
 def run_kfold(train_imgs, train_masks, test_imgs, test_masks,
               model_name='unet', model_kwargs=None,
               n_splits=5, num_epochs=100, patience=10, batch_size=4,
-              lr=1e-4, device='cuda', output_dir='results'):
+              lr=1e-4, device='cuda', output_dir='results', seed=None):
     """
     Run k-fold cross-validation training.
     Trains a fresh model on each fold, saves best weights and curves,
     returns the list of best validation Dice scores.
+
+    seed: optional int. If given, each fold seeds model init, batch order and
+          augmentations with fold_seed(seed, fold), so the run is repeatable on
+          CPU (GPU convolutions are not bit-exact, so GPU reruns match closely,
+          not exactly). None (default) keeps the old unseeded behavior.
+          The folds themselves never change: they always use KFold(random_state=42).
     """
     import os
     os.makedirs(output_dir, exist_ok=True)
@@ -191,11 +215,18 @@ def run_kfold(train_imgs, train_masks, test_imgs, test_masks,
         print(f"FOLD {fold_idx + 1}/{n_splits}")
         print(f"{'='*50}")
 
-        # Create datasets for this fold
-        train_ds, val_ds, test_ds = create_datasets(fold, splits['test'])
+        # Seed this fold before anything random happens (model init below).
+        fs = None if seed is None else fold_seed(seed, fold_idx)
+        if fs is not None:
+            set_seed(fs)
 
-        # Wrap in DataLoaders
-        train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
+        # Create datasets for this fold
+        train_ds, val_ds, test_ds = create_datasets(fold, splits['test'], seed=fs)
+
+        # Wrap in DataLoaders. A seeded generator fixes the shuffle order.
+        gen = None if fs is None else torch.Generator().manual_seed(fs)
+        train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True,
+                                  generator=gen)
         val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False)
 
         # Fresh model & optimizer for each fold

@@ -25,11 +25,13 @@ Each item has a copy-paste prompt for Claude Code. Update the status column as y
 | E1 | Per-image paired stats + AP on existing ROSE-1 ablation checkpoints | ~30 GPU-min eval | P0 | todo |
 | E2 | Grid-search heatmaps, full parameter table, median-kernel sweep | CPU only | P0 | todo |
 | E3 | Nested CV for the classical baseline | CPU only, a few hours | P0 | todo |
-| E4 | Seeds: unet + res_unet x 3 seeds x 5 folds, ROSE-1 raw; add 3 missing flag combos | ~45 fold-trainings | P0 | todo |
+| E4 | Seeds: all 5 ablation variants x raw/prep x 3 seeds x 5 folds (`scripts/rose1_seeds.py`); 3 missing flag combos still todo | 30 tasks, 150 fold-trainings | P0 (seed, get_split done) | ready |
 | E5 | Cross-dataset + label-swap matrix | ~6 configs x 5 folds | P0 | todo |
 | E6 | Loss functions on res_unet, ROSE-1 raw, 3 seeds | ~5 losses x 15 runs | E4 | todo |
 | E7 | U-Net preprocessing sensitivity (milder CLAHE settings) | ~3 configs x 15 runs | E4 | todo |
-| E8 | ARIAS: deployed model, projection export, age-regression check, features | later | labels from jlee123 | todo |
+| E8a | ARIAS model: OCTA-500 6 mm LV res_unet x 3 seeds (`scripts/octa500_6mm_lv.py`, tasks 0-2); optional 6 mm + 3 mm run (tasks 3-5) | 6 tasks, 30 fold-trainings | seeds patch | ready |
+| E8b | ARIAS inference at 15 um/px + mask sanity checks (`scripts/arias_segment.py`, `scripts/arias_sanity.py`) | 1 CPU job | E8a | ready |
+| E8 | ARIAS: features, age-regression check, group comparison (pipeline A vs B) | later | E8b, labels from jlee123 | todo |
 
 Order rationale: P0 makes every later step cheap. E1 to E3 reuse existing checkpoints or
 the CPU, so they turn feedback into results fastest. E4 sets the seed protocol that E6
@@ -91,6 +93,13 @@ how often each parameter combination won. Final test score uses params tuned on 
 
 ## E4. Seeds and the full flag grid (F2, ablation gap)
 
+Status 2026-12: `scripts/rose1_seeds.py` + `slurm/rose1_seeds.sbatch` are ready. Grid is
+rose1_raw and rose1_prep x unet, attention_unet, res_unet, se_unet, att_res_unet x seeds
+0, 1, 2 (30 array tasks), matching the deck ("each model gets retrained with a few seeds").
+Evaluate with `sbatch slurm/evaluate_experiment.sbatch rose1_seeds`, which also writes
+`summary_across_seeds.csv` (SD over all runs vs SD over folds vs SD over seeds).
+The 3 missing flag combos are not in this grid yet.
+
 > Use new-experiment to make scripts/rose1_seeds.py: dataset rose1_raw; models unet, res_unet,
 > att_se_unet, res_se_unet, att_res_se_unet; seeds 0, 1, 2. Then a run card.
 
@@ -135,6 +144,15 @@ with the E4 seed protocol. If none beat raw, "preprocessing does not help the U-
 regardless of which parameters were chosen. State this reasoning in the methods.
 
 ## E8. ARIAS (later)
+
+E8a/E8b (11/05/2026 deck, slides 4 to 7). Model: res_unet on OCTA-500 6 mm GT_LargeVessel,
+seeds 0 to 2, 5 folds each, fixed 60-image 6 mm test set. Deployed model: the 5-fold ensemble
+of seed 0 (seeds 1 and 2 only give the error bar). ARIAS: ILM..OPL max projection (codes 2 to 8,
+same as OCTA-500's OCTA(ILM_OPL), a maximum projection), percentile scaling to 0..255,
+resize 11.55 to 15 um/px (512 to 394 px), reflect-pad to 400, crop back, threshold 0.5.
+Sanity checks look at no group labels. All per-scan outputs stay in `private/arias_out/`.
+The optional 6 mm + 3 mm run is kept only if it wins R3 (RESULTS.md) AND does no worse on
+the ARIAS checks (L/R ICC, fraction outliers, blinded ratings).
 
 Deployed model = fold ensemble of the OCTA-500 6 mm large-vessel res_unet (answers
 "which checkpoint"). Then: batch projection export with a de-identified manifest, vessel
