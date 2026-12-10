@@ -29,7 +29,9 @@ Each item has a copy-paste prompt for Claude Code. Update the status column as y
 | E5 | Cross-dataset + label-swap matrix | ~6 configs x 5 folds | P0 | todo |
 | E6 | Loss functions on res_unet, ROSE-1 raw, 3 seeds | ~5 losses x 15 runs | E4 | todo |
 | E7 | U-Net preprocessing sensitivity (milder CLAHE settings) | ~3 configs x 15 runs | E4 | todo |
-| E8 | ARIAS: deployed model, projection export, age-regression check, features | later | labels from jlee123 | todo |
+| E8a | ARIAS model: OCTA-500 6 mm LV res_unet x 3 seeds (`scripts/octa500_6mm_lv.py`, tasks 0-2); optional 6 mm + 3 mm run (tasks 3-5) | 6 tasks, 30 fold-trainings | seeds patch | ready |
+| E8b | ARIAS inference at 15 um/px + mask sanity checks (`scripts/arias_segment.py`, `scripts/arias_sanity.py`) | 1 CPU job | E8a | ready |
+| E8 | ARIAS: features, age-regression check, group comparison (pipeline A vs B) | later | E8b, labels from jlee123 | todo |
 
 Order rationale: P0 makes every later step cheap. E1 to E3 reuse existing checkpoints or
 the CPU, so they turn feedback into results fastest. E4 sets the seed protocol that E6
@@ -142,6 +144,15 @@ with the E4 seed protocol. If none beat raw, "preprocessing does not help the U-
 regardless of which parameters were chosen. State this reasoning in the methods.
 
 ## E8. ARIAS (later)
+
+E8a/E8b (11/05/2026 deck, slides 4 to 7). Model: res_unet on OCTA-500 6 mm GT_LargeVessel,
+seeds 0 to 2, 5 folds each, fixed 60-image 6 mm test set. Deployed model: the 5-fold ensemble
+of seed 0 (seeds 1 and 2 only give the error bar). ARIAS: ILM..OPL max projection (codes 2 to 8,
+same as OCTA-500's OCTA(ILM_OPL), a maximum projection), percentile scaling to 0..255,
+resize 11.55 to 15 um/px (512 to 394 px), reflect-pad to 400, crop back, threshold 0.5.
+Sanity checks look at no group labels. All per-scan outputs stay in `private/arias_out/`.
+The optional 6 mm + 3 mm run is kept only if it wins R3 (RESULTS.md) AND does no worse on
+the ARIAS checks (L/R ICC, fraction outliers, blinded ratings).
 
 Deployed model = fold ensemble of the OCTA-500 6 mm large-vessel res_unet (answers
 "which checkpoint"). Then: batch projection export with a de-identified manifest, vessel

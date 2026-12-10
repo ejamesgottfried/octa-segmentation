@@ -155,6 +155,9 @@ def get_split(name):
       rose1_prep        ROSE-1 SVC, CLAHE + median copy in data/preprocessed/
       octa500_3mm_cap   OCTA-500 3 mm, GT_Capillary (model-generated labels!)
       octa500_6mm_lv    OCTA-500 6 mm, GT_LargeVessel (manual)
+      octa500_3mm_lv    OCTA-500 3 mm, GT_LargeVessel (manual), native 304 px
+      octa500_6mm3mm_lv 6 mm train + 3 mm train resized to 15 um/px (see
+                        get_octa500_lv_6mm_plus_3mm); test = the 6 mm test set
     """
     from paths import ROSE1_ROOT, PREPROCESSED_ROOT
     if name == "rose1_raw":
@@ -165,20 +168,26 @@ def get_split(name):
         return get_octa500_split()
     if name == "octa500_6mm_lv":
         return get_octa500_largevessel_6mm()
+    if name == "octa500_3mm_lv":
+        return get_octa500_split(label="GT_LargeVessel")
+    if name == "octa500_6mm3mm_lv":
+        return get_octa500_lv_6mm_plus_3mm()
     raise ValueError(f"Unknown dataset '{name}'. Options: rose1_raw, rose1_prep, "
-                     "octa500_3mm_cap, octa500_6mm_lv")
+                     "octa500_3mm_cap, octa500_3mm_lv, octa500_6mm_lv, octa500_6mm3mm_lv")
 
 
-def get_octa500_split(test_size=40, random_state=42):
+def get_octa500_split(test_size=40, random_state=42, label="GT_Capillary"):
     """
-    OCTA-500 3mm split (capillary GT).
+    OCTA-500 3mm split (capillary GT by default; label="GT_LargeVessel" for the
+    manual large-vessel labels). The split depends only on the sorted ID list and
+    random_state, so both labels get the SAME 40 test images.
     Every notebook uses the SAME held-out test set (fixed random_state).
     Returns four lists of Path: train_imgs, train_masks, test_imgs, test_masks
     """
     # EDIT ME: path to your local copy of OCTA-500 (see docs/notes.md for layout).
     base   = Path("/files22_lrsresearch/ENG_Lee-Lab_Shared/group/data/public/OCTA_500")
     proj   = base / "OCTA_3mm/Projection Maps/OCTA(ILM_OPL)"
-    labels = base / "Label/Label/GT_Capillary"
+    labels = base / "Label/Label" / label
     ids   = [str(i) for i in range(10301, 10501)]
     imgs  = [proj   / f"{i}.bmp" for i in ids]
     masks = [labels / f"{i}.bmp" for i in ids]
@@ -200,4 +209,82 @@ def get_octa500_largevessel_6mm(test_size=60, random_state=42):
     train_imgs, test_imgs, train_masks, test_masks = train_test_split(
         imgs, masks, test_size=test_size, random_state=random_state)
     return train_imgs, train_masks, test_imgs, test_masks
+
+
+
+# ------------------------------------------------------------------ 15 um/px helpers
+# OCTA-500 6 mm is 6 mm / 400 px = 15 um per pixel. The ARIAS model works at that
+# scale, so anything else (3 mm scans, ARIAS) is resized to 15 um/px first.
+TARGET_UM_PER_PX = 15.0
+OCTA500_3MM_UM_PER_PX = 3000.0 / 304     # about 9.87 um/px
+
+
+def rescale_pair(img, mask, src_um_per_px, canvas=400, dst_um_per_px=TARGET_UM_PER_PX):
+    """Resize an image and its mask to dst_um_per_px, then zero-pad them to canvas x canvas.
+
+    A 3 mm scan (304 px at 9.87 um/px) becomes about 200 px, centred on a 400 px black
+    canvas, so it can share a batch with the 400 px 6 mm images. The padding is labelled
+    background, which only adds easy negatives to the loss.
+    Image: INTER_AREA (averages pixels when shrinking). Mask: INTER_AREA too, then
+    threshold at half, so a vessel keeps its true width instead of nearest-neighbour jaggies.
+    """
+    scale = src_um_per_px / dst_um_per_px
+    h, w = img.shape
+    new_h, new_w = int(round(h * scale)), int(round(w * scale))
+    assert new_h <= canvas and new_w <= canvas, f"{new_h}x{new_w} does not fit in {canvas}"
+    img_r = cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
+    mask_r = cv2.resize((mask > 127).astype(np.float32), (new_w, new_h),
+                        interpolation=cv2.INTER_AREA)
+    mask_r = (mask_r >= 0.5).astype(np.uint8) * 255
+    top, left = (canvas - new_h) // 2, (canvas - new_w) // 2
+    img_c = np.zeros((canvas, canvas), np.uint8)
+    mask_c = np.zeros((canvas, canvas), np.uint8)
+    img_c[top:top + new_h, left:left + new_w] = img_r
+    mask_c[top:top + new_h, left:left + new_w] = mask_r
+    return img_c, mask_c
+
+
+def cache_rescaled(img_paths, mask_paths, cache_dir, src_um_per_px, canvas=400):
+    """Write rescaled copies (rescale_pair) as PNGs under cache_dir, once, and return
+    their paths. Safe if several SLURM tasks do this at the same time: each file is
+    written to a temporary name and then renamed, so nobody reads a half-written file."""
+    import os
+    cache_dir = Path(cache_dir)
+    (cache_dir / "img").mkdir(parents=True, exist_ok=True)
+    (cache_dir / "gt").mkdir(parents=True, exist_ok=True)
+    out_imgs, out_masks = [], []
+    for ip, mp in zip(img_paths, mask_paths):
+        oi = cache_dir / "img" / f"{Path(ip).stem}.png"
+        om = cache_dir / "gt" / f"{Path(mp).stem}.png"
+        if not (oi.exists() and om.exists()):
+            img = cv2.imread(str(ip), cv2.IMREAD_GRAYSCALE)
+            mask = cv2.imread(str(mp), cv2.IMREAD_GRAYSCALE)
+            if img is None or mask is None:
+                raise FileNotFoundError(f"could not read {ip} or {mp}")
+            img_c, mask_c = rescale_pair(img, mask, src_um_per_px, canvas)
+            for arr, out in ((img_c, oi), (mask_c, om)):
+                tmp = out.with_name(f".{out.stem}.{os.getpid()}.png")
+                cv2.imwrite(str(tmp), arr)
+                os.replace(tmp, out)
+        out_imgs.append(oi)
+        out_masks.append(om)
+    return out_imgs, out_masks
+
+
+def get_octa500_lv_6mm_plus_3mm():
+    """6 mm large-vessel training set PLUS the 3 mm large-vessel training set, with the
+    3 mm images resized to 15 um/px (about 200 px) and padded to 400 px (deck slide 6).
+
+    The 3 mm and 6 mm subsets are different people (OCTA-500 IDs 10301-10500 vs
+    10001-10300, independent recruitments), so this adds no test leakage.
+    Only the 3 mm TRAIN split (160 images) is added; its 40 test images stay unused.
+    Test set: the unchanged 60-image 6 mm test set, so results compare directly with
+    octa500_6mm_lv. Note: k-fold validation folds will mix 3 mm and 6 mm images.
+    """
+    from paths import CACHE_ROOT
+    tr6_i, tr6_m, te6_i, te6_m = get_octa500_largevessel_6mm()
+    tr3_i, tr3_m, _, _ = get_octa500_split(label="GT_LargeVessel")
+    c_i, c_m = cache_rescaled(tr3_i, tr3_m, Path(CACHE_ROOT) / "octa500_3mm_lv_15um",
+                              OCTA500_3MM_UM_PER_PX)
+    return list(tr6_i) + c_i, list(tr6_m) + c_m, te6_i, te6_m
 

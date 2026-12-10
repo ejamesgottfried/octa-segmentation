@@ -11,3 +11,6 @@ torchvision
 albumentations
 segmentation-models-pytorch
 tqdm
+h5py
+scikit-image
+pandas

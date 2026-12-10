@@ -11,6 +11,7 @@ Write these BEFORE running the analysis. Anything not listed here is exploratory
 |---|---|---|---|---|---|---|---|
 | R1 | ROSE-1 raw | Dice | unet | res_unet | per-image paired t, Holm over 4 variants | yes | (date) |
 | R2 | ROSE-1 raw | Dice | unet | attention_unet, se_unet, att_res_unet | same family as R1 | no | (date) |
+| R3 | OCTA-500 6 mm LV test (60) | Dice, fold ensemble, mean over seeds 0 to 2 per image | octa500_6mm_lv | octa500_6mm3mm_lv | per-image paired t, single comparison | yes, for E8a | 2026-12-10 (proposed; confirm before running tasks 3-5) |
 
 ## Findings to date
 
