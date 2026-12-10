@@ -19,9 +19,14 @@ class OCTADataset(Dataset):
     `augment=True` applies random flips/rotation/brightness-contrast jitter
     (for training); `augment=False` only normalizes (for val/test), so the
     same class serves all three splits.
+
+    `seed` (optional int) makes the random augmentations repeatable. It is
+    needed because albumentations 2.x keeps its OWN random generator, which
+    torch.manual_seed / np.random.seed do not touch. Default None keeps the
+    old behavior (fresh randomness every run).
     """
 
-    def __init__(self, img_paths, mask_paths, augment=False):
+    def __init__(self, img_paths, mask_paths, augment=False, seed=None):
         self.img_paths = img_paths
         self.mask_paths = mask_paths
         self.augment = augment
@@ -41,7 +46,7 @@ class OCTADataset(Dataset):
             A.RandomBrightnessContrast(p=0.3),
             A.Normalize(mean=0.0, std=1.0, max_pixel_value=255.0),
             ToTensorV2()
-        ])
+        ], seed=seed)
 
     def __len__(self):
         return len(self.img_paths)
@@ -97,13 +102,15 @@ def get_kfold_splits(train_img_paths, train_mask_paths,
     }
 
 
-def create_datasets(fold, test_split):
+def create_datasets(fold, test_split, seed=None):
     """
     Create train, val, and test datasets from a fold.
     
     Args:
         fold: tuple of (train_imgs, train_masks, val_imgs, val_masks)
         test_split: tuple of (test_imgs, test_masks)
+        seed: optional int for the training augmentations (see OCTADataset).
+              Val/test have no randomness, so they ignore it.
     
     Returns:
         train_dataset, val_dataset, test_dataset
@@ -111,11 +118,56 @@ def create_datasets(fold, test_split):
     train_imgs, train_masks, val_imgs, val_masks = fold
     test_imgs, test_masks = test_split
     
-    train_dataset = OCTADataset(train_imgs, train_masks, augment=True)
+    train_dataset = OCTADataset(train_imgs, train_masks, augment=True, seed=seed)
     val_dataset = OCTADataset(val_imgs, val_masks, augment=False)
     test_dataset = OCTADataset(test_imgs, test_masks, augment=False)
     
     return train_dataset, val_dataset, test_dataset
+
+def _rose1_svc(image_root):
+    """ROSE-1 SVC official split (30 train / 9 test). Images come from
+    `image_root` (raw or preprocessed copy); masks always come from the raw
+    ROSE-1 ground truth. Files are matched by sorted filename."""
+    from paths import ROSE1_ROOT
+    gt = Path(ROSE1_ROOT) / "SVC"
+    img = Path(image_root)
+    train_imgs  = sorted((img / "train/img").glob("*.tif"))
+    test_imgs   = sorted((img / "test/img").glob("*.tif"))
+    train_masks = sorted((gt / "train/gt").glob("*.tif"))
+    test_masks  = sorted((gt / "test/gt").glob("*.tif"))
+    # Images and masks are paired by sorted order (as the ablation always did),
+    # so the counts must match. Warn if the filenames differ, in case of mispairing.
+    for a, b in ((train_imgs, train_masks), (test_imgs, test_masks)):
+        assert len(a) == len(b) > 0, f"{len(a)} images vs {len(b)} masks under {img}"
+        if [p.stem for p in a] != [p.stem for p in b]:
+            print(f"WARNING: image and mask filenames differ under {img}; "
+                  f"first pair: {a[0].name} / {b[0].name}", flush=True)
+    return train_imgs, train_masks, test_imgs, test_masks
+
+
+def get_split(name):
+    """Return (train_imgs, train_masks, test_imgs, test_masks) for a dataset name.
+
+    Scripts select data by these names so no script needs a hardcoded path
+    (paths live in src/paths.py). Test sets are fixed; see CLAUDE.md.
+
+      rose1_raw         ROSE-1 SVC, original images
+      rose1_prep        ROSE-1 SVC, CLAHE + median copy in data/preprocessed/
+      octa500_3mm_cap   OCTA-500 3 mm, GT_Capillary (model-generated labels!)
+      octa500_6mm_lv    OCTA-500 6 mm, GT_LargeVessel (manual)
+    """
+    from paths import ROSE1_ROOT, PREPROCESSED_ROOT
+    if name == "rose1_raw":
+        return _rose1_svc(Path(ROSE1_ROOT) / "SVC")
+    if name == "rose1_prep":
+        return _rose1_svc(Path(PREPROCESSED_ROOT) / "SVC")
+    if name == "octa500_3mm_cap":
+        return get_octa500_split()
+    if name == "octa500_6mm_lv":
+        return get_octa500_largevessel_6mm()
+    raise ValueError(f"Unknown dataset '{name}'. Options: rose1_raw, rose1_prep, "
+                     "octa500_3mm_cap, octa500_6mm_lv")
+
 
 def get_octa500_split(test_size=40, random_state=42):
     """
