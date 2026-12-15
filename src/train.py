@@ -260,6 +260,56 @@ def run_kfold(train_imgs, train_masks, test_imgs, test_masks,
     return fold_scores
 
 
+def run_train_val(train_imgs, train_masks, val_imgs, val_masks,
+                  model_name='unet', model_kwargs=None,
+                  num_epochs=100, patience=10, batch_size=4, lr=1e-4,
+                  device='cuda', output_dir='results', seed=None,
+                  epoch_size=None):
+    """Train ONE model on a given train/val split (no k-fold), with early stopping.
+
+    Used by the learning-curve experiment, where the training subset changes but
+    the validation set must stay fixed. Saves best_model_fold1.pth (same name and
+    checkpoint format as run_kfold, so scripts/evaluate_experiment.py can score it)
+    and training_curve_fold1.png. Returns the best validation Dice.
+
+    seed: as in run_kfold; seeds init, batch order and augmentations.
+    epoch_size: if given, the training list is repeated until one "epoch" has at
+          least this many images. This keeps the number of weight updates per epoch
+          the same for a 10-image and a 200-image run, so early stopping and the
+          100-epoch cap mean the same thing at every training size. Repeated images
+          still get fresh random augmentations each time they are drawn.
+    """
+    import math
+    import os
+    os.makedirs(output_dir, exist_ok=True)
+    model_kwargs = model_kwargs or {'in_channels': 1, 'num_classes': 1}
+
+    if seed is not None:
+        set_seed(seed)
+
+    reps = 1 if epoch_size is None else max(1, math.ceil(epoch_size / len(train_imgs)))
+    fold = (list(train_imgs) * reps, list(train_masks) * reps,
+            list(val_imgs), list(val_masks))
+    # create_datasets wants a test split too; val stands in (it is not used here).
+    train_ds, val_ds, _ = create_datasets(fold, (list(val_imgs), list(val_masks)), seed=seed)
+
+    gen = None if seed is None else torch.Generator().manual_seed(seed)
+    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, generator=gen)
+    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False)
+
+    model = build_model(model_name, **model_kwargs).to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+    best_dice, history = train_fold(
+        model, train_loader, val_loader, CombinedLoss(), optimizer, device,
+        model_name=model_name, model_kwargs=model_kwargs,
+        num_epochs=num_epochs, patience=patience,
+        save_path=f"{output_dir}/best_model_fold1.pth")
+    plot_training_curves(history, save_path=f"{output_dir}/training_curve_fold1.png")
+    print(f"best val Dice: {best_dice:.4f} ({len(history['val_dice'])} epochs, "
+          f"{len(train_imgs)} unique train images x{reps})", flush=True)
+    return best_dice, len(history['val_dice'])
+
+
 def run_variant_sweep(variants, train_imgs, train_masks, test_imgs, test_masks,
                        results_dir, n_splits=5, device='cuda', label=""):
     """Train every named model variant on one data config, skipping variants

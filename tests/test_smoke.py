@@ -161,3 +161,18 @@ def test_get_split_unknown_name():
     from dataset import get_split
     with pytest.raises(ValueError):
         get_split("not_a_dataset")
+
+
+def test_learning_curve_subsets_nested_and_val_fixed():
+    """Learning curve: val set fixed and disjoint from the pool; subsets nested."""
+    from dataset import fixed_val_split, nested_subset
+    val, pool = fixed_val_split(240, 40)
+    assert len(val) == 40 and len(pool) == 200 and not set(val) & set(pool)
+    assert fixed_val_split(240, 40) == (val, pool)  # same every call
+    for r in range(3):
+        prev = set()
+        for n in (10, 25, 50, 100, 200):
+            cur = set(nested_subset(len(pool), n, r))
+            assert len(cur) == n and prev <= cur
+            prev = cur
+    assert nested_subset(200, 10, 0) != nested_subset(200, 10, 1)  # repeats differ
