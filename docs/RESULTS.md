@@ -56,7 +56,7 @@ are quoted below). Status: **provisional** until the September discrepancy is ex
   (preprocessed) sensitivity and precision vary more across seeds than folds. These SDs
   describe training variability on a fixed 9-image test set, not test-image sampling
   (SD of Dice across images is about 0.05).
-- R1: res_unet vs unet, raw Dice +0.0056 (95% CI 0.0021 to 0.0093, t-based), per-image
+- R1: res_unet vs unet, raw Dice +0.0056 (95% CI 0.0021 to 0.0092, t-based; `reports/rose1_seeds/ci_t.csv`), per-image
   paired t, n = 9, 3 seeds x 5 folds averaged, Holm over 4 variants p = 0.020; 8/9 images
   improved. Pre-specified after an exploratory run on the same test images, so not an
   independent confirmation. Gain comes from higher precision, lower sensitivity.
@@ -69,7 +69,7 @@ are quoted below). Status: **provisional** until the September discrepancy is ex
   beyond the seed spread, so the shift is systematic. Evaluator and data unchanged; the
   September run has no config.json or commit, so the cause is unknown. Treat September
   absolute values as superseded. September SDs use ddof = 0, these use ddof = 1.
-- Fold ensembles score about 0.008 to 0.011 higher than single folds.
+- Fold ensembles score 0.007 to 0.012 Dice higher than the single-fold mean (exploratory).
 
 ### FlexUNet ablation (ROSE-1, 5 variants x raw/preprocessed x 5 folds)
 
