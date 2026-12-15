@@ -9,8 +9,8 @@ Write these BEFORE running the analysis. Anything not listed here is exploratory
 
 | ID | Dataset | Metric | Baseline | Variants | Test | Primary? | Registered |
 |---|---|---|---|---|---|---|---|
-| R1 | ROSE-1 raw | Dice | unet | res_unet | per-image paired t, Holm over 4 variants | yes | (date) |
-| R2 | ROSE-1 raw | Dice | unet | attention_unet, se_unet, att_res_unet | same family as R1 | no | (date) |
+| R1 | ROSE-1 raw | Dice | unet | res_unet | per-image paired t, Holm over 4 variants | yes | 2026-10-30 (git), after the exploratory September run on the same test set |
+| R2 | ROSE-1 raw | Dice | unet | attention_unet, se_unet, att_res_unet | same family as R1 | no | 2026-10-30 (git), same caveat |
 
 ## Findings to date
 
@@ -29,6 +29,46 @@ Status key: **solid** (supported, caveats stated), **provisional** (needs E-item
   preprocessed folder; E7 tests milder settings.
 - Both methods: high specificity, lower sensitivity (thin vessels missed).
 - Classical SD is over test images; U-Net SD is over fold models. Not comparable.
+
+### Seeded ablation, rose1_seeds (2026-12, answers F2)
+
+5 variants x raw/preprocessed x 3 seeds x 5 folds; 9 official test images. Sources:
+`reports/rose1_seeds/summary_across_seeds.csv` (spread), `reports/rose1_seeds/stats_*.csv`
+(paired tests from stats-compare; bootstrap CIs there undercover at n = 9, so t-based CIs
+are quoted below). Status: **provisional** until the September discrepancy is explained.
+
+| Condition | Model | Dice mean (15 runs) | SD all runs | SD folds | SD seed means | AP mean |
+|---|---|---|---|---|---|---|
+| raw | unet | 0.7684 | 0.0019 | 0.0019 | 0.0009 | 0.8602 |
+| raw | attention_unet | 0.7677 | 0.0020 | 0.0021 | 0.0004 | 0.8579 |
+| raw | res_unet | 0.7741 | 0.0023 | 0.0024 | 0.0008 | 0.8674 |
+| raw | se_unet | 0.7619 | 0.0028 | 0.0029 | 0.0007 | 0.8552 |
+| raw | att_res_unet | 0.7734 | 0.0022 | 0.0021 | 0.0011 | 0.8654 |
+| preprocessed | unet | 0.7646 | 0.0017 | 0.0016 | 0.0006 | 0.8578 |
+| preprocessed | attention_unet | 0.7639 | 0.0020 | 0.0017 | 0.0014 | 0.8555 |
+| preprocessed | res_unet | 0.7709 | 0.0016 | 0.0016 | 0.0007 | 0.8653 |
+| preprocessed | se_unet | 0.7597 | 0.0042 | 0.0038 | 0.0006 | 0.8523 |
+| preprocessed | att_res_unet | 0.7694 | 0.0019 | 0.0020 | 0.0001 | 0.8625 |
+
+- Seeds (F2): for Dice, training randomness is small next to fold-to-fold variation; error
+  bars over folds x seeds are about the same as fold-only ones. Exception: attention_unet
+  (preprocessed) sensitivity and precision vary more across seeds than folds. These SDs
+  describe training variability on a fixed 9-image test set, not test-image sampling
+  (SD of Dice across images is about 0.05).
+- R1: res_unet vs unet, raw Dice +0.0056 (95% CI 0.0021 to 0.0093, t-based), per-image
+  paired t, n = 9, 3 seeds x 5 folds averaged, Holm over 4 variants p = 0.020; 8/9 images
+  improved. Pre-specified after an exploratory run on the same test images, so not an
+  independent confirmation. Gain comes from higher precision, lower sensitivity.
+- R2: att_res_unet +0.0049 (Holm p = 0.020); se_unet -0.0065 (Holm p < 0.001);
+  attention_unet -0.0007 (Holm p = 0.063, no detectable effect).
+- Exploratory: preprocessed and AP comparisons point the same way. Preprocessing lowered
+  Dice for every variant by 0.002 to 0.004 (8 or 9 of 9 images, uncorrected); CLAHE tile
+  size unconfirmed and params tuned with the classical scorer.
+- Every seeded mean is 0.004 to 0.010 Dice below the September single run below, far
+  beyond the seed spread, so the shift is systematic. Evaluator and data unchanged; the
+  September run has no config.json or commit, so the cause is unknown. Treat September
+  absolute values as superseded. September SDs use ddof = 0, these use ddof = 1.
+- Fold ensembles score about 0.008 to 0.011 higher than single folds.
 
 ### FlexUNet ablation (ROSE-1, 5 variants x raw/preprocessed x 5 folds)
 
