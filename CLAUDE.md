@@ -28,6 +28,7 @@ docs/ROADMAP.md for planned work. Read RESULTS.md before writing any claim.
   - `dataset.py` `OCTADataset`, k-fold helpers, dataset split loaders.
   - `evaluate.py` per-image metrics. `test_model.py` evaluates saved fold checkpoints.
   - `preprocess.py`, `classical_baseline.py`, `plotting.py`.
+  - `arias.py` ARIAS projection, 15 um/px resize/pad, fold-ensemble predict, vessel metrics in mm.
 - `src/paths.py` single place for dataset/results paths. `dataset.get_split(name)` uses it.
 - `scripts/` one experiment per file, runnable via `python scripts/X.py`.
 - `slurm/` sbatch files, one per script. Logs go to `logs/` (tracked empty folder, contents ignored).
