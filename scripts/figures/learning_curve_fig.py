@@ -113,7 +113,7 @@ def make_figure(per_image, out_dir, summary_path=None):
         n_rep = int(s["n_repeats"].max())
         ax.text(0.98, 0.03, f"{n_rep} repeats per size", transform=ax.transAxes,
                 ha="right", va="bottom", fontsize=7, color=GREY)
-    axes[0][0].legend(loc="lower right", bbox_to_anchor=(1.0, 0.08), frameon=False)
+    axes[0][0].legend(loc="center left", frameon=False)  # empty band between the two lines
     fig.tight_layout()
     for ext in ("svg", "png"):
         fig.savefig(out_dir / f"learning_curve.{ext}")
