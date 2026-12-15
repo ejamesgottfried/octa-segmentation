@@ -136,16 +136,40 @@ def print_structure(scan_dir):
         eye, src = arias.find_laterality(f)
         print(f"\nLaterality found automatically: {'yes, at ' + src if eye else 'no'}")
 
+    # Header summary over ALL files: counts and ranges only, never per-file values.
+    eyes, metas = [], []
+    for s in scans:
+        with h5py.File(s["path"], "r") as f:
+            eyes.append(arias.find_laterality(f)[0] or "unknown")
+            metas.append(arias.read_scan_meta(f))
+    print("\nLaterality over all files:", pd.Series(eyes).value_counts().to_dict())
+    m = pd.DataFrame(metas)
+    print("Header fields over all files (n found, min, median, max):")
+    for c in m.columns:
+        v = m[c].dropna()
+        if len(v):
+            print(f"  {c:20s} n={len(v):3d}  {v.min():.4g}  {v.median():.4g}  {v.max():.4g}")
+        else:
+            print(f"  {c:20s} not found")
+    srcs = [arias.pixel_size_um(r)[1] for r in metas]
+    print("Pixel size source:", pd.Series(srcs).value_counts().to_dict())
+
 
 # ------------------------------------------------------------------ one scan
 def process_scan(scan, models, out, device, src_um, codes):
-    """Projection -> mask -> metrics for one scan. Images are written under `out`."""
+    """Projection -> mask -> metrics for one scan. Images are written under `out`.
+    src_um=None: pixel size from the file header (arias.pixel_size_um), else that value."""
     import h5py
     sid = scan["scan_id"]
     with h5py.File(scan["path"], "r") as f:
+        meta = arias.read_scan_meta(f)
         octa, lyr = f["octa"], f["r1/lyr"]
         assert octa.shape == lyr.shape, f"{sid}: octa {octa.shape} vs lyr {lyr.shape}"
         proj = arias.max_projection(octa, lyr, codes=codes)
+    if src_um is None:
+        src_um, scale_source = arias.pixel_size_um(meta)
+    else:
+        scale_source = "command line"
     # Share of en face pixels with no voxel inside the ILM..OPL slab: high values mean
     # the layer segmentation failed, so the projection (and the mask) is unreliable.
     empty_frac = float((proj == 0).mean())
@@ -160,10 +184,11 @@ def process_scan(scan, models, out, device, src_um, codes):
     cv2.imwrite(str(out / "mask" / f"{sid}.png"), mask * 255)
     cv2.imwrite(str(out / "overlay" / f"{sid}.png"), arias.overlay(img15, mask))
     return {"slab_empty_frac": empty_frac, "src_h": proj.shape[0], "src_w": proj.shape[1],
+            "src_um_per_px": src_um, "scale_source": scale_source, **meta,
             "h15": img15.shape[0], "w15": img15.shape[1], "mean_prob": float(prob.mean())}
 
 
-def run(scan_dir, model_dir, out, device="cpu", src_um=arias.SRC_UM_PER_PX,
+def run(scan_dir, model_dir, out, device="cpu", src_um=None,
         codes=arias.ILM_OPL_CODES, eye_key=None, force=False, tag=DEFAULT_TAG):
     import torch
     models, ckpt_names = arias.load_fold_models(model_dir, device)
@@ -177,7 +202,7 @@ def run(scan_dir, model_dir, out, device="cpu", src_um=arias.SRC_UM_PER_PX,
         (out / d).mkdir(exist_ok=True)
     (out / "config.json").write_text(json.dumps({
         "model_dir": str(model_dir), "checkpoints": ckpt_names, "tag": tag,
-        "src_um_per_px": src_um, "target_um_per_px": arias.TARGET_UM_PER_PX,
+        "src_um_per_px": src_um or "from header, else 11.55", "target_um_per_px": arias.TARGET_UM_PER_PX,
         "layer_codes": list(codes), "projection": "max", "threshold": arias.THRESHOLD,
         "intensity_percentiles": [arias.LOW_PCT, arias.HIGH_PCT], "n_scans": len(scans),
         "inventory": counts, "git_commit": git_commit(), "host": socket.gethostname(),
@@ -241,7 +266,14 @@ def make_fake_cohort(root, n_subjects=3, size=64, depth=20):
             with h5py.File(d / f"scan{j}.h5", "w") as f:
                 f["octa"] = octa
                 f.create_group("r1")["lyr"] = lyr
-                f.attrs["ScanEye"] = eye
+                if k < 2:   # Heidelberg-style header: eye as uint16 char codes, sizes in mm
+                    hdr = f.create_group("p1/hdrAng")
+                    hdr["ScanPosition"] = np.array([[ord(c)] for c in eye + "\0\0"], np.uint16)
+                    hdr["ScaleX"] = np.array([[0.01155]])
+                    hdr["Distance"] = np.array([[0.01155]])
+                    f.create_group("p1/hdrBscanAng")["Quality"] = np.full((size, 1), 30.0, np.float32)
+                else:       # no header: laterality from the generic search, default scale
+                    f.attrs["ScanEye"] = eye
 
 
 def make_fake_models(model_dir, n=2):
@@ -267,6 +299,7 @@ def smoke():
         assert len(df) == 5 and (df["error"] == "").all(), df
         assert set(df["eye"]) == {"L", "R"}, df["eye"].tolist()
         assert (df["h15"] == 49).all()            # 64 px * 11.55 / 15 = 49.3
+        assert set(df["scale_source"]) == {"header", "default (no header scale)"}
         df2 = run(tmp / "scans", tmp / "model", out)   # second run resumes (skips)
         assert df2["vessel_fraction"].tolist() == df["vessel_fraction"].tolist()
         # sanity step on the same output, so its smoke test covers the real format
@@ -280,7 +313,9 @@ def main():
     ap.add_argument("--model-dir", default=DEFAULT_MODEL_DIR,
                     help="folder with best_model_fold*.pth (relative to the repo or absolute)")
     ap.add_argument("--tag", default=DEFAULT_TAG, help="output folder name under private/arias_out/")
-    ap.add_argument("--src-um-per-px", type=float, default=arias.SRC_UM_PER_PX)
+    ap.add_argument("--src-um-per-px", type=float, default=None,
+                    help="force this pixel size; default reads ScaleX/Distance from each "
+                         "file header, falling back to 11.55")
     ap.add_argument("--codes", type=int, nargs=2, default=list(arias.ILM_OPL_CODES),
                     help="first and last r1/lyr code of the slab (default 2 8 = ILM..OPL)")
     ap.add_argument("--eye-key", default=None,

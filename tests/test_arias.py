@@ -62,6 +62,16 @@ def test_laterality_normalisation():
     assert arias._norm_eye("OD") == "R" and arias._norm_eye(b"os ") == "L"
     assert arias._norm_eye(np.array(["Left"])) == "L"
     assert arias._norm_eye("unknown") is None and arias._norm_eye(3) is None
+    # Heidelberg ScanPosition as exported: (4, 1) uint16 character codes
+    codes = np.array([[ord("O")], [ord("S")], [0], [0]], np.uint16)
+    assert arias._norm_eye(codes) == "L"
+
+
+def test_pixel_size_from_header():
+    assert arias.pixel_size_um({"scale_x_um": 11.5, "bscan_spacing_um": 11.6})[1] == "header"
+    um, src = arias.pixel_size_um({"scale_x_um": 11.5, "bscan_spacing_um": 23.0})
+    assert um == arias.SRC_UM_PER_PX and "not square" in src
+    assert arias.pixel_size_um({})[1].startswith("default")
 
 
 def test_icc_perfect_and_random():
