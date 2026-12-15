@@ -66,6 +66,36 @@ Test set (9 images), mean ± SD across the 5 fold models. Source: `reports/rose1
 - Adaptive threshold: best block 101, offset -30, CV Dice 0.679.
 - Median kernel never swept (E2).
 
+### Learning curve (E9): test score vs number of training images
+
+res_unet, one model per (size, repeat), fixed validation and test sets, nested subsets.
+Source: `reports/learning_curve/curve_summary.csv`, figure `reports/figures/learning_curve.png`.
+Mean ± SD across repeats of the per-model test mean (6 mm: 60 test images, 3 repeats;
+ROSE-1: 9 test images, 5 repeats). Commit 6ae06d6, SLURM arrays 10589364 and 10589421.
+
+| Dataset | Train images | Dice | AP | Dice gain vs previous size (paired) |
+|---|---|---|---|---|
+| OCTA-500 6 mm LV | 10 | 0.866 ± 0.002 | 0.942 ± 0.002 | |
+| OCTA-500 6 mm LV | 25 | 0.874 ± 0.002 | 0.949 ± 0.001 | +0.008 ± 0.004 |
+| OCTA-500 6 mm LV | 50 | 0.879 ± 0.001 | 0.951 ± 0.001 | +0.005 ± 0.002 |
+| OCTA-500 6 mm LV | 100 | 0.882 ± 0.000 | 0.955 ± 0.000 | +0.004 ± 0.001 |
+| OCTA-500 6 mm LV | 200 | 0.887 ± 0.002 | 0.958 ± 0.001 | +0.004 ± 0.002 |
+| ROSE-1 raw | 3 | 0.748 ± 0.003 | 0.843 ± 0.002 | |
+| ROSE-1 raw | 6 | 0.759 ± 0.001 | 0.853 ± 0.003 | +0.011 ± 0.003 |
+| ROSE-1 raw | 12 | 0.767 ± 0.001 | 0.861 ± 0.001 | +0.008 ± 0.001 |
+| ROSE-1 raw | 24 | 0.775 ± 0.002 | 0.868 ± 0.001 | +0.008 ± 0.002 |
+
+- Pre-specified readout: 6 mm Dice gain 100 to 200 images = +0.004 ± 0.002 (SD over 3 paired
+  repeats); 59 of 60 test images improved (per-image mean over repeats). Descriptive only.
+- With 10 images the 6 mm model already reaches 0.866, 98% of the 200-image Dice.
+- Gains per doubling are small but have not reached zero in either dataset (no plateau
+  within the range tested). Extrapolating past 200 images is a guess, not a result.
+- At the largest size every repeat trains on the same images, so that error bar is seed
+  variance only and is smaller than the subset-plus-seed spread at other sizes.
+- Consistency: ROSE-1 24-image res_unet 0.7745 matches rose1_seeds res_unet raw 0.7741
+  (k-fold, 3 seeds). Status: provisional (tasks 1 to 34 were submitted twice; confirm on
+  Oscar that the second array skipped finished configs).
+
 ### Cross-dataset and ARIAS
 
 - ROSE-1 to OCTA-500 transfer is poor; attributed to label granularity (GT_Capillary is
