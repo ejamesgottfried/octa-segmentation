@@ -10,6 +10,8 @@ Run after scripts/arias_segment.py. Three checks, none of which looks at group l
 2. Left vs right eye. For subjects with two usable scans: ICC(1,1), Pearson r and
    mean absolute difference per metric. ICC(1,1) is the one-way version, which treats
    the two eyes as interchangeable (right when eye order is arbitrary, e.g. e1/e2).
+Also: Spearman correlation of vessel fraction with the device quality numbers (SNR,
+   per-B-scan quality), since a mask that tracks quality would confound group comparisons.
 3. Blinded visual rating. A random sample of scans is copied to blinded/ with codes
    B01, B02, ... and a blank rating sheet. The code -> scan key is in a separate
    key_PRIVATE.csv: rate first, open the key after.
@@ -160,6 +162,17 @@ def run(out, reports_dir, n_blind=15, reference=None, exclude_subjects=()):
     for m in METRICS[1:]:
         add("vessel_amount", f"arias_{m}_mean", float(use[m].mean()))
         add("vessel_amount", f"arias_{m}_sd", float(use[m].std()))
+
+    # ---- 1b. does the vessel amount just track image quality? (Spearman, aggregate)
+    # A strong correlation would mean group differences could be quality differences,
+    # so quality must go in the later group model as a covariate.
+    for q in ("snr_ang", "snr", "bscan_quality_mean"):
+        if q in use.columns:
+            qv = pd.to_numeric(use[q], errors="coerce")
+            ok_q = qv.notna()
+            if ok_q.sum() >= 5:
+                rho = use.loc[ok_q, "vessel_fraction"].rank().corr(qv[ok_q].rank())
+                add("quality", f"spearman_vessel_fraction_vs_{q}", float(rho), f"n={int(ok_q.sum())}")
 
     # ---- 2. left vs right eye
     counts = use.groupby("subject")["scan_id"].count()

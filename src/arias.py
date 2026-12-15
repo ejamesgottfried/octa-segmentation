@@ -88,9 +88,17 @@ _LEFT = {"l", "os", "left", "oculus sinister"}
 _RIGHT = {"r", "od", "right", "oculus dexter"}
 
 
+# Heidelberg .vol headers store laterality as ScanPosition, a 4-character text field
+# ("OD" or "OS"). The MATLAB export saved it as a (4, 1) uint16 array of character codes.
+DEFAULT_EYE_KEYS = ("p1/hdrAng/ScanPosition", "p1/hdr/ScanPosition")
+
+
 def _norm_eye(value):
     if isinstance(value, bytes):
         value = value.decode(errors="ignore")
+    if isinstance(value, np.ndarray) and value.dtype.kind in "ui" and value.size > 1:
+        # character codes -> text, e.g. [79, 68, 0, 0] -> "OD"
+        value = "".join(chr(int(c)) for c in value.ravel() if 0 < int(c) < 128)
     if isinstance(value, np.ndarray) and value.size == 1:
         return _norm_eye(value.item())
     if isinstance(value, str):
@@ -106,9 +114,9 @@ def find_laterality(h5file, key=None):
     """Return ("L" or "R", where it was found) or (None, None).
 
     If `key` is given ("group/name" for a dataset, or "group/name@attr" for an
-    attribute) only that is read. Otherwise every attribute and small dataset whose
-    name contains "eye" or "lateral" is tried. Values are never printed or returned
-    raw, only the normalised L/R.
+    attribute) only that is read. Otherwise DEFAULT_EYE_KEYS (Heidelberg ScanPosition)
+    are tried first, then every attribute and small dataset whose name contains "eye"
+    or "lateral". Values are never printed or returned raw, only the normalised L/R.
     """
     import h5py
 
@@ -124,6 +132,15 @@ def find_laterality(h5file, key=None):
             return _norm_eye(read(name, attr or None)), key
         except KeyError:
             return None, None
+
+    for k in DEFAULT_EYE_KEYS:
+        if k in h5file:
+            try:
+                eye = _norm_eye(h5file[k][()])
+            except Exception:  # noqa: BLE001
+                eye = None
+            if eye:
+                return eye, k
 
     candidates = []
 
@@ -148,6 +165,55 @@ def find_laterality(h5file, key=None):
         if eye:
             return eye, f"{name}@{attr}" if attr else name
     return None, None
+
+
+# ------------------------------------------------------------ scan metadata
+# Only these numeric header fields are ever read (whitelist). Identifying fields in the
+# same headers (PatientID, DOB, VisitDate, ID, ...) are never touched.
+# Heidelberg .vol meaning: ScaleX = width of one A-scan in mm, Distance = spacing
+# between B-scans in mm, ScaleZ = depth of one pixel in mm.
+_META_KEYS = {
+    "scale_x_um": ("p1/hdrAng/ScaleX", "p1/hdr/ScaleX"),
+    "bscan_spacing_um": ("p1/hdrAng/Distance", "p1/hdr/Distance"),
+    "scale_z_um": ("p1/hdrAng/ScaleZ", "p1/hdr/ScaleZ"),
+    "snr": ("p1/opt/snr",),
+    "snr_ang": ("p1/opt/snrAng",),
+}
+_QUALITY_KEYS = ("p1/hdrBscanAng/Quality", "p1/hdrBscan/Quality")
+
+
+def read_scan_meta(h5file):
+    """Pixel sizes (um) and quality numbers for one scan. Missing fields -> NaN.
+
+    bscan_quality_mean / _min: the device's per-B-scan quality score, averaged / worst.
+    """
+    meta = {}
+    for name, keys in _META_KEYS.items():
+        meta[name] = float("nan")
+        for k in keys:
+            if k in h5file:
+                v = float(np.asarray(h5file[k][()]).ravel()[0])
+                meta[name] = v * 1000 if name.endswith("_um") else v   # mm -> um
+                break
+    meta["bscan_quality_mean"] = meta["bscan_quality_min"] = float("nan")
+    for k in _QUALITY_KEYS:
+        if k in h5file:
+            q = np.asarray(h5file[k][()], dtype=float).ravel()
+            meta["bscan_quality_mean"], meta["bscan_quality_min"] = float(q.mean()), float(q.min())
+            break
+    return meta
+
+
+def pixel_size_um(meta, default=SRC_UM_PER_PX, tolerance=0.02):
+    """En face pixel size for resizing: the mean of A-scan width and B-scan spacing
+    when both are in the header and agree within 2% (square pixels), else `default`.
+    Returns (um_per_px, source) where source says which was used."""
+    x, y = meta.get("scale_x_um", float("nan")), meta.get("bscan_spacing_um", float("nan"))
+    if np.isfinite(x) and np.isfinite(y) and x > 0 and y > 0:
+        if abs(x - y) / ((x + y) / 2) <= tolerance:
+            return (x + y) / 2, "header"
+        return default, "default (header pixels not square)"
+    return default, "default (no header scale)"
 
 
 # --------------------------------------------------------------- prediction
