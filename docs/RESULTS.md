@@ -93,8 +93,8 @@ ROSE-1: 9 test images, 5 repeats). Commit 6ae06d6, SLURM arrays 10589364 and 105
 - At the largest size every repeat trains on the same images, so that error bar is seed
   variance only and is smaller than the subset-plus-seed spread at other sizes.
 - Consistency: ROSE-1 24-image res_unet 0.7745 matches rose1_seeds res_unet raw 0.7741
-  (k-fold, 3 seeds). Status: provisional (tasks 1 to 34 were submitted twice; confirm on
-  Oscar that the second array skipped finished configs).
+  (k-fold, 3 seeds). Status: solid as a descriptive result. Tasks 1 to 34 were submitted
+  twice; James confirmed on 2026-12-15 that every task of the second array (10589421) skipped.
 
 ### Cross-dataset and ARIAS
 
