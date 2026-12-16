@@ -12,6 +12,8 @@ Write these BEFORE running the analysis. Anything not listed here is exploratory
 | R1 | ROSE-1 raw | Dice | unet | res_unet | per-image paired t, Holm over 4 variants | yes | 2026-10-30 (git), after the exploratory September run on the same test set |
 | R2 | ROSE-1 raw | Dice | unet | attention_unet, se_unet, att_res_unet | same family as R1 | no | 2026-10-30 (git), same caveat |
 | R3 | OCTA-500 6 mm LV test (60) | Dice, fold ensemble, mean over seeds 0 to 2 per image | octa500_6mm_lv | octa500_6mm3mm_lv | per-image paired t, single comparison | yes, for E8a | confirmed by James 2026-12-16, before any 6 mm test scores were in reports/ |
+| R4 | ARIAS y1 (6mm_res_unet_seed0 masks), subjects | vessel fraction, subject mean of available eyes | LR | MCI | OLS: feature ~ group + age + sex + mean B-scan quality; MCI minus LR coefficient, 95% CI, two-sided p | yes, but EXPLORATORY (L/R ICC 0.02 failed, E8b) | 2026-12-16, before group labels were joined to any mask output |
+| R5 | same | length density, mean caliber; vessel fraction HR vs LR; age slope of vessel fraction | LR | HR, MCI | same model; no multiplicity correction, all labelled exploratory | no | 2026-12-16, same |
 
 ## Findings to date
 
