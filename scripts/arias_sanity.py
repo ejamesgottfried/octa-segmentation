@@ -32,7 +32,6 @@ Usage (from the repo root):
 
 import argparse
 import json
-import shutil
 import sys
 from pathlib import Path
 
@@ -81,9 +80,12 @@ def octa500_reference(model_dir, device="cpu"):
 def blinded_pack(out, df, n_blind):
     """Copy a random sample (image | overlay, side by side, 2x) to blinded/B01.png ..."""
     bdir = out / "blinded"
-    if bdir.exists():
-        shutil.rmtree(bdir)          # regenerated each run from the same seed
-    bdir.mkdir()
+    if (bdir / "rating_sheet.csv").exists():
+        # Never overwrite a pack that may already hold ratings. Delete or rename the
+        # blinded/ folder yourself if you really want a fresh one.
+        print(f"[keep] {bdir} already exists; not regenerating the blinded pack", flush=True)
+        return len(list(bdir.glob("B*.png")))
+    bdir.mkdir(exist_ok=True)
     rng = np.random.default_rng(BLIND_SEED)
     ids = sorted(df["scan_id"])
     pick = rng.choice(ids, size=min(n_blind, len(ids)), replace=False)
