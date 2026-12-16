@@ -1,0 +1,34 @@
+check,metric,value,note
+inventory,n_scans,75.0,
+inventory,n_subjects,41.0,
+inventory,n_errors,0.0,
+inventory,n_slab_failed,0.0,over 20% of pixels outside ILM..OPL
+inventory,n_excluded_by_table,0.0,
+inventory,n_id_mismatch_flags,0.0,file name holds another study code; check by hand
+inventory,n_usable_scans,75.0,
+inventory,n_usable_subjects,41.0,
+inventory,eye_from_metadata,75.0,others are e1/e2 by file order
+vessel_amount,arias_vessel_fraction_mean,0.08792425514127597,
+vessel_amount,arias_vessel_fraction_std,0.014002222550210568,
+vessel_amount,arias_vessel_fraction_min,0.0568405250292273,
+vessel_amount,arias_vessel_fraction_median,0.0886126360160768,
+vessel_amount,arias_vessel_fraction_max,0.1127081165452653,
+vessel_amount,octa500_gt_mean,0.0922083125,
+vessel_amount,octa500_gt_sd,0.013999752252020221,
+vessel_amount,octa500_gt_n,300.0,
+vessel_amount,octa500_pred_test_mean,0.090694375,
+vessel_amount,octa500_pred_test_sd,0.01262668345987871,
+vessel_amount,octa500_pred_test_n,60.0,
+vessel_amount,n_outside_half_to_double,0.0,range 0.046 to 0.184 (OCTA-500 label mean)
+vessel_amount,arias_length_density_mm_inv_mean,2.1337147778486725,
+vessel_amount,arias_length_density_mm_inv_sd,0.29756061637926967,
+vessel_amount,arias_mean_caliber_um_mean,41.15875173465686,
+vessel_amount,arias_mean_caliber_um_sd,2.6278878601090123,
+vessel_amount,arias_vessel_area_mm2_mean,3.022056,
+vessel_amount,arias_vessel_area_mm2_sd,0.48955005439426974,
+quality,spearman_vessel_fraction_vs_snr_ang,,n=73
+quality,spearman_vessel_fraction_vs_snr,,n=73
+quality,spearman_vessel_fraction_vs_bscan_quality_mean,-0.41985775248933144,n=75
+left_right,n_subjects_with_two_scans,34.0,
+left_right,n_subjects_more_than_two_scans,0.0,not used for L/R; check for duplicates
+blinded_rating,n_images,15.0,seed 0; see private blinded/ folder
