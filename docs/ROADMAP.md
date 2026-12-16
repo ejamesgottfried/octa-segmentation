@@ -30,8 +30,9 @@ Each item has a copy-paste prompt for Claude Code. Update the status column as y
 | E6 | Loss functions on res_unet, ROSE-1 raw, 3 seeds | ~5 losses x 15 runs | E4 | todo |
 | E7 | U-Net preprocessing sensitivity (milder CLAHE settings) | ~3 configs x 15 runs | E4 | todo |
 | E8a | ARIAS model: OCTA-500 6 mm LV res_unet x 3 seeds (`scripts/octa500_6mm_lv.py`, tasks 0-2); optional 6 mm + 3 mm run (tasks 3-5) | 6 tasks, 30 fold-trainings | seeds patch | ready |
-| E8b | ARIAS inference at 15 um/px + mask sanity checks (`scripts/arias_segment.py`, `scripts/arias_sanity.py`) | 1 CPU job | E8a | ready |
-| E8 | ARIAS: features, age-regression check, group comparison (pipeline A vs B) | later | E8b, labels from jlee123 | todo |
+| E8b | ARIAS inference at 15 um/px + mask sanity checks (`scripts/arias_segment.py`, `scripts/arias_sanity.py`) | 1 CPU job | E8a | done 2026-12-16: plausible amount, L/R ICC 0.02 (failed) |
+| E8c | ARIAS left/right reliability: does quality explain the near-zero L/R ICC? (`scripts/arias_reliability.py`), then label-blind pipeline fixes chosen by L/R ICC | CPU, minutes | E8b | ready |
+| E8 | ARIAS: features, age-regression check, group comparison (pipeline A vs B) | later | E8c passes, labels from jlee123 | blocked |
 
 Order rationale: P0 makes every later step cheap. E1 to E3 reuse existing checkpoints or
 the CPU, so they turn feedback into results fastest. E4 sets the seed protocol that E6

@@ -11,7 +11,7 @@ Write these BEFORE running the analysis. Anything not listed here is exploratory
 |---|---|---|---|---|---|---|---|
 | R1 | ROSE-1 raw | Dice | unet | res_unet | per-image paired t, Holm over 4 variants | yes | 2026-10-30 (git), after the exploratory September run on the same test set |
 | R2 | ROSE-1 raw | Dice | unet | attention_unet, se_unet, att_res_unet | same family as R1 | no | 2026-10-30 (git), same caveat |
-| R3 | OCTA-500 6 mm LV test (60) | Dice, fold ensemble, mean over seeds 0 to 2 per image | octa500_6mm_lv | octa500_6mm3mm_lv | per-image paired t, single comparison | yes, for E8a | 2026-12-10 (proposed; confirm before running tasks 3-5) |
+| R3 | OCTA-500 6 mm LV test (60) | Dice, fold ensemble, mean over seeds 0 to 2 per image | octa500_6mm_lv | octa500_6mm3mm_lv | per-image paired t, single comparison | yes, for E8a | confirmed by James 2026-12-16, before any 6 mm test scores were in reports/ |
 
 ## Findings to date
 
@@ -136,6 +136,45 @@ ROSE-1: 9 test images, 5 repeats). Commit 6ae06d6, SLURM arrays 10589364 and 105
   (k-fold, 3 seeds). Status: solid as a descriptive result. Tasks 1 to 34 were submitted
   twice; James confirmed on 2026-12-15 that every task of the second array (10589421) skipped.
 
+### OCTA-500 6 mm large-vessel model for ARIAS (E8a, 2026-12)
+
+Source: `reports/octa500_6mm_lv/` (commit 4a77e6b), stats `stats_r3_dice_ens.csv`.
+res_unet, 5 folds x seeds 0 to 2 per training set, fixed 60-image 6 mm test set.
+
+| Training set | Train images | Fold-ensemble Dice (mean over seeds) | Mean fold Dice | Seed SD of ensemble |
+|---|---|---|---|---|
+| 6 mm only | 240 | 0.8891 | 0.8847 | 0.0005 |
+| 6 mm + 160 resized 3 mm | 400 | 0.8908 | 0.8867 | 0.0006 |
+
+- **R3 (primary, pre-specified):** adding 160 resized 3 mm images raised fold-ensemble
+  Dice by 0.0017 (95% CI 0.0012 to 0.0022, t-based; 47/60 images improved; per-image
+  paired t, n = 60, p < 0.001). The per-image test treats the 3 trained ensembles per arm
+  as fixed; the run-level test over 3 seeds per arm gives p = 0.058. Consistent but small,
+  and it may reflect training-set size (240 vs 400; E9 shows about +0.004 per doubling)
+  rather than anything specific to 3 mm images. Status: solid as stated.
+- AP: +0.0013 (exploratory, not pre-registered).
+- The deployed ARIAS model is still the 6 mm only seed-0 ensemble. Switching is a
+  practical call that also needs the ARIAS checks below.
+
+### ARIAS plausibility and left/right reliability (E8b, 2026-12, pilot)
+
+Source: `reports/arias_lv/6mm_res_unet_seed0/`. Heidelberg, year 1. 41 subjects with
+.h5 files (5 of the 46 have none), 75 scans (34 subjects with both eyes). 0 errors,
+0 layer-slab failures. The de-identified exclusion table was not applied yet (A0 todo).
+
+- **Plausibility (passed):** predicted vessel fraction 8.8% ± 1.4% (range 5.7% to 11.3%),
+  vs 9.2% for the OCTA-500 6 mm labels and 9.1% for the same model on the OCTA-500 test
+  set. 0 scans outside half to double of the label mean. This shows the masks hold about
+  the right amount of vessel, not that the vessels are in the right place.
+- **Left/right agreement (FAILED):** ICC(1,1) 0.02 for vessel fraction (Pearson r 0.005,
+  34 pairs); 0.03 length density; 0.10 caliber. The mean left/right gap (0.016, 18% of
+  the mean) is larger than the between-subject SD (0.010). As measured, a person's two
+  eyes share almost no signal, so group comparisons would mostly compare noise.
+  **Blocks E8 group analyses until explained.**
+- Vessel fraction vs mean B-scan quality: Spearman -0.42 (scan level, eyes not clustered).
+  SNR correlations were empty (cause being checked by `scripts/arias_reliability.py`).
+- Blinded visual rating (15 scans): not done yet.
+
 ### Cross-dataset and ARIAS
 
 - ROSE-1 to OCTA-500 transfer is poor; attributed to label granularity (GT_Capillary is
@@ -148,4 +187,4 @@ ROSE-1: 9 test images, 5 repeats). Commit 6ae06d6, SLURM arrays 10589364 and 105
 
 | Date | Experiment | Config | GPU | Minutes per fold | Notes |
 |---|---|---|---|---|---|
-| | | | | | |
+| 2026-12-15 | octa500_6mm_lv | res_unet, 6 mm only, 240 train | Oscar gpu | 5 to 6 | 25 to 30 min per 5-fold task |
