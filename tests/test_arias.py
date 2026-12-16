@@ -106,3 +106,9 @@ def test_reliability_smoke():
     """Quality-driven L/R noise must be removed by the quality adjustment."""
     import arias_reliability
     arias_reliability.smoke()
+
+
+def test_groups_smoke():
+    """Subject-level OLS recovers a built-in MCI difference on synthetic data."""
+    import arias_groups
+    arias_groups.smoke()
