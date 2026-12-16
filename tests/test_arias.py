@@ -100,3 +100,9 @@ def test_arias_outputs_are_gitignored():
     probe = Path(ARIAS_OUT_ROOT) / "tag" / "mask" / "101-0000_L.png"
     r = subprocess.run(["git", "check-ignore", "-q", str(probe.relative_to(REPO))], cwd=REPO)
     assert r.returncode == 0, f"{probe} would be committed by git add -A"
+
+
+def test_reliability_smoke():
+    """Quality-driven L/R noise must be removed by the quality adjustment."""
+    import arias_reliability
+    arias_reliability.smoke()

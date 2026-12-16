@@ -132,6 +132,13 @@ def run(out, reports_dir, n_blind=15, reference=None, exclude_subjects=()):
     use = df[df["usable"]].copy()
     for m in METRICS:
         use[m] = use[m].astype(float)
+    import subprocess
+    try:
+        commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"],
+                                         cwd=REPO, text=True).strip()
+    except Exception:
+        commit = "unknown"
+    add("provenance", "git_commit", commit, f"segmentation config: {out.name}/config.json")
     add("inventory", "n_scans", len(df))
     add("inventory", "n_subjects", df["subject"].nunique())
     add("inventory", "n_errors", int(df["flag_error"].sum()))
@@ -172,7 +179,10 @@ def run(out, reports_dir, n_blind=15, reference=None, exclude_subjects=()):
             ok_q = qv.notna()
             if ok_q.sum() >= 5:
                 rho = use.loc[ok_q, "vessel_fraction"].rank().corr(qv[ok_q].rank())
-                add("quality", f"spearman_vessel_fraction_vs_{q}", float(rho), f"n={int(ok_q.sum())}")
+                # NaN here means the quality number is constant (nothing to correlate with)
+                add("quality", f"spearman_vessel_fraction_vs_{q}", float(rho),
+                    f"n={int(ok_q.sum())}, distinct values={qv[ok_q].nunique()}; "
+                    "scan level, eyes not clustered by subject")
 
     # ---- 2. left vs right eye
     counts = use.groupby("subject")["scan_id"].count()
