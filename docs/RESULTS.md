@@ -71,6 +71,9 @@ are quoted below). Status: **provisional** until the September discrepancy is ex
   beyond the seed spread, so the shift is systematic. Evaluator and data unchanged; the
   September run has no config.json or commit, so the cause is unknown. Treat September
   absolute values as superseded. September SDs use ddof = 0, these use ddof = 1.
+- Re-scoring the September checkpoints with the current evaluator reproduces all 10 reported
+  Dice values to 4 decimals (`reports/rose1_ablation_rescored/comparison.csv`, commit 5a4d9cf),
+  so the offset comes from training, not scoring. The exact training difference is unknown.
 - Fold ensembles score 0.007 to 0.012 Dice higher than the single-fold mean (exploratory).
 
 ### FlexUNet ablation (ROSE-1, 5 variants x raw/preprocessed x 5 folds)
