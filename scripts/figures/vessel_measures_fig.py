@@ -24,7 +24,7 @@ Three modes:
   --arias TAG (Oscar: reads private/arias_out/TAG/ from scripts/arias_segment.py)
       PRIVATE OUTPUT ONLY. Renders (a) the scan with the median vessel fraction and
       (b) the both-eye subject with the largest left/right vessel-fraction gap,
-      each as input, mask overlay and skeleton. Panels are labelled "Example scan",
+      one column per scan (input image above, mask overlay below). Panels are labelled "Example scan",
       "Left eye", "Right eye" with measures and B-scan quality only: no subject
       code, scan id or group label appears in the image or in the printout.
       Also a left vs right eye vessel-fraction scatter (unlabeled points).
@@ -280,24 +280,25 @@ def run_arias(tag, out_dir):
     w = w.dropna()
     gap_subject = (w["L"] - w["R"]).abs().idxmax()
     pair = two[two["subject"] == gap_subject].sort_values("eye")
-    panels = [("Example scan (median vessel fraction)", med.iloc[0])] + \
+    panels = [("Typical scan, median vessel fraction", med.iloc[0])] + \
              [(("Left eye" if r["eye"] == "L" else "Right eye") + ", largest L/R gap", r)
               for _, r in pair.iterrows()]
-    fig, axes = plt.subplots(len(panels), 3, figsize=(6.0, 2.8 * len(panels)), squeeze=False)
-    for row, (label, r) in zip(axes, panels):
+    # Landscape for a slide: one column per scan, rows = input image, then mask overlay.
+    fig, axes = plt.subplots(2, len(panels), figsize=(2.3 * len(panels), 5.2), squeeze=False)
+    for j, (label, r) in enumerate(panels):
         img = cv2.imread(str(src / "input15" / f"{r['scan_id']}.png"), cv2.IMREAD_GRAYSCALE)
         mask = cv2.imread(str(src / "mask" / f"{r['scan_id']}.png"), cv2.IMREAD_GRAYSCALE) > 127
-        skel, _ = local_width_um(mask)
         m = arias.vessel_metrics(mask, UM)
-        row[0].imshow(img, cmap="gray")
-        row[0].set_title(label, fontsize=8)
-        mask_panel(row[1], img, mask, "Mask (orange)")
-        skeleton_panel(row[2], mask, skel, "Skeleton")
-        for ax in row:
+        top, bottom = axes[0][j], axes[1][j]
+        top.imshow(img, cmap="gray")
+        top.set_title(label.replace(", ", "\n"), fontsize=8)
+        mask_panel(bottom, img, mask, "")
+        for ax in (top, bottom):
             clean(ax)
-        row[0].set_xlabel(f"B-scan quality {r['bscan_quality_mean']:.1f}", fontsize=6.5)
-        row[1].set_xlabel(fmt(m, "\n"), fontsize=6.5)
-    fig.text(0.5, -0.01, "ARIAS (Heidelberg), 15 µm/px, 6 mm OCTA-500 model. Pilot; "
+        bottom.set_xlabel(fmt(m, "\n") + f"\nB-scan quality {r['bscan_quality_mean']:.1f}",
+                          fontsize=7)
+    axes[1][0].set_ylabel("Mask (orange)", fontsize=8)
+    fig.text(0.5, -0.03, "ARIAS (Heidelberg), 15 µm/px, 6 mm OCTA-500 model. Pilot; "
              "masks not yet visually validated.", ha="center", fontsize=7, color=GREY)
     fig.tight_layout()
     save(fig, out_dir, f"arias_examples_{tag}")
