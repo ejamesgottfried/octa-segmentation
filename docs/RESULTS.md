@@ -174,8 +174,42 @@ Source: `reports/arias_lv/6mm_res_unet_seed0/`. Heidelberg, year 1. 41 subjects 
   eyes share almost no signal, so group comparisons would mostly compare noise.
   **Blocks E8 group analyses until explained.**
 - Vessel fraction vs mean B-scan quality: Spearman -0.42 (scan level, eyes not clustered).
-  SNR correlations were empty (cause being checked by `scripts/arias_reliability.py`).
-- Blinded visual rating (15 scans): not done yet.
+  The SNR fields hold one value for all 73 scans that have them, so they carry no information.
+- Blinded visual rating (15 scans): not done yet. Masks were checked for amount, not placement.
+
+### ARIAS left/right diagnostics (E8c, 2026-12-16)
+
+Source: `reports/arias_lv/6mm_res_unet_seed0/reliability.csv`, 34 subjects with both eyes.
+
+| Metric | ICC raw (95% CI) | ICC quality-adjusted | ICC, 12 pairs both eyes above median quality |
+|---|---|---|---|
+| Vessel fraction | 0.02 (-0.31 to 0.35) | 0.12 (-0.22 to 0.43) | 0.19 (-0.39 to 0.67) |
+| Length density | 0.03 | 0.15 | 0.14 |
+| Mean caliber | 0.10 | 0.09 | 0.32 |
+
+- The ICC CIs overlap almost completely, so the rise after adjustment is not evidence by itself.
+- Signed left minus right vessel fraction tracks left minus right B-scan quality (Spearman
+  -0.61; length density -0.63): the better-quality eye shows less vessel. Scan quality is a
+  likely contributor (exploratory). Quality itself agrees between eyes (ICC 0.56).
+- No systematic right vs left difference (p = 0.85).
+- This is eye-to-eye agreement, not test-retest reliability; true eye differences lower it too.
+- Status: E8c not passed. Next: blinded rating, then label-blind pipeline fixes judged by L/R ICC.
+
+### ARIAS exploratory group comparison (R4/R5, 2026-12-16, pilot)
+
+Source: `reports/arias_lv/6mm_res_unet_seed0/groups_{means,model}.csv`. 46 enrolled, 41 with
+scans (15 LR, 13 HR, 13 MCI); 39 in the adjusted model (2 missing covariates). Subject means
+of available eyes. Exclusion review (A0) still pending. Heidelberg Spectralis, year 1.
+
+- **R4 (primary, exploratory):** MCI minus LR vessel fraction, adjusted for age, sex and
+  B-scan quality: -0.68 percentage points (95% CI -1.65 to +0.29), p = 0.16. Unadjusted
+  difference of group means: -0.13 pp. The adjusted estimate depends on the covariates.
+  Underpowered: about -0.6 SD with a CI that does not rule out a moderate or large effect.
+- R5 (secondary): HR minus LR vessel fraction -0.06 pp (p = 0.90); length density and caliber
+  differences all p > 0.18. Age slope +0.056 pp per year (p = 0.15), opposite to the
+  expected direction, which fits a noisy measurement.
+- Quality coefficient (not registered): -0.24 pp per unit, p = 0.027. Exploratory only.
+- Status: no detectable group difference; not interpretable until E8c passes.
 
 ### Cross-dataset and ARIAS
 
