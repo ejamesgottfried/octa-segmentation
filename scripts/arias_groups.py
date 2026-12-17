@@ -128,6 +128,7 @@ def analyse(t):
                 "estimate_in_sd": beta[k] / sd_all if name.startswith("group_") else np.nan,
                 "n_model": len(d), "df_resid": df,
                 "registered": ("R4 primary" if (f == "vessel_fraction" and name == "group_MCI")
+                               else "not registered (covariate)" if name == "quality"
                                else "R5 secondary"),
             })
     return pd.DataFrame(means), pd.DataFrame(model)
